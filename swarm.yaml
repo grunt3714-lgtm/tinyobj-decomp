@@ -41,6 +41,9 @@ checks:
   - {id: match_find_max, kind: golden-output, runner: ci, required: false, timeout_s: 120,
      command: "mkdir -p build && gcc -O2 -c src/find_max.c -o build/find_max.o",
      compare: {mode: bit-exact, artifacts: "build/find_max.o", against: "orig/find_max.o"}}
+  - {id: match_is_palindrome, kind: golden-output, runner: ci, required: false, timeout_s: 120,
+     command: "mkdir -p build && gcc -O2 -c src/is_palindrome.c -o build/is_palindrome.o",
+     compare: {mode: bit-exact, artifacts: "build/is_palindrome.o", against: "orig/is_palindrome.o"}}
 
 protected_paths: [orig/**, scripts/**]
 
@@ -101,4 +104,5 @@ parity:
     - {id: count_bits, what: "count_bits() compiles to the original's bytes", kind: function, checks: [match_count_bits]}
     - {id: reverse, what: "reverse() compiles to the original's bytes", kind: function, checks: [match_reverse]}
     - {id: find_max, what: "find_max() compiles to the original's bytes", kind: function, checks: [match_find_max]}
+    - {id: is_palindrome, what: "is_palindrome() compiles to the original's bytes", kind: function, checks: [match_is_palindrome]}
     - {id: coverage, what: "every function the original objects define is listed", kind: coverage, checks: [surface]}
