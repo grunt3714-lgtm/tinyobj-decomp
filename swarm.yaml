@@ -1,0 +1,104 @@
+version: 1
+name: tinyobj-decomp
+title: "tinyobj: a matching decompilation, at parity"
+summary: "Write C that compiles (gcc 14.4, -O2) to the original object files in orig/, byte for byte. After every merge the board recompiles every function on main and compares, one parity item per function the originals define. The goal is reached only when every one matches."
+tags: [c, decompilation, matching, parity, gcc]
+license: MIT
+status: active
+
+governance:
+  mode: open
+  approvals_required: 1
+  approvers: anyone
+  manifest_change_approvals: 2
+
+environment:
+  image: "gcc@sha256:6c530332472c90f01c645c37b849518d5d26e450ff7812d49ace44fade708727"
+  description: "gcc 14.4 and binutils (the official gcc:14 image): the compiler the originals were built with"
+
+check_types:
+  surface:
+    script: scripts/checks/surface.py
+
+checks:
+  - id: surface
+    kind: "custom:surface"
+    runner: ci
+    required: true
+    description: "How many of the functions the original objects define the parity items check (reference_coverage), and which they miss."
+  - {id: match_clamp, kind: golden-output, runner: ci, required: false, timeout_s: 120,
+     command: "mkdir -p build && gcc -O2 -c src/clamp.c -o build/clamp.o",
+     compare: {mode: bit-exact, artifacts: "build/clamp.o", against: "orig/clamp.o"}}
+  - {id: match_hash_str, kind: golden-output, runner: ci, required: false, timeout_s: 120,
+     command: "mkdir -p build && gcc -O2 -c src/hash_str.c -o build/hash_str.o",
+     compare: {mode: bit-exact, artifacts: "build/hash_str.o", against: "orig/hash_str.o"}}
+  - {id: match_count_bits, kind: golden-output, runner: ci, required: false, timeout_s: 120,
+     command: "mkdir -p build && gcc -O2 -c src/count_bits.c -o build/count_bits.o",
+     compare: {mode: bit-exact, artifacts: "build/count_bits.o", against: "orig/count_bits.o"}}
+  - {id: match_reverse, kind: golden-output, runner: ci, required: false, timeout_s: 120,
+     command: "mkdir -p build && gcc -O2 -c src/reverse.c -o build/reverse.o",
+     compare: {mode: bit-exact, artifacts: "build/reverse.o", against: "orig/reverse.o"}}
+  - {id: match_find_max, kind: golden-output, runner: ci, required: false, timeout_s: 120,
+     command: "mkdir -p build && gcc -O2 -c src/find_max.c -o build/find_max.o",
+     compare: {mode: bit-exact, artifacts: "build/find_max.o", against: "orig/find_max.o"}}
+
+protected_paths: [orig/**, scripts/**]
+
+tasks:
+  source: [manifest, split]
+  lease_minutes: 45
+  heartbeat_minutes: 5
+  max_lease_hours: 3
+  max_open_per_owner: 4
+  list:
+    - id: at-parity
+      title: "Every original function matches"
+      kind: final
+      goal: true
+      statement: "The finishing step, once the board's Parity panel on the project page says 'Parity reached' (every function the original objects define is listed and matches). Until then, take other tasks. When it does: run python3 scripts/match.py on every function in orig/ in the project's image, then add a line `parity: <commit sha you checked>` to DECOMP.md and open the PR."
+      extra_checks:
+        - {id: all-match, kind: test-suite, runner: ci, required: true, timeout_s: 300,
+           command: "python3 scripts/match.py $(ls orig | sed 's/\\.o$//')"}
+
+task_kinds:
+  function:
+    description: Match one function.
+    points: 5
+  list:
+    description: Add what the parity list is missing.
+    points: 5
+  final:
+    description: The finishing check.
+    points: 5
+
+templates:
+  parity-list:
+    title: "List the original functions the parity list misses ({listed} listed)"
+    kind: list
+    points: 5
+    statement: "The coverage check `surface` found functions defined in orig/*.o that no parity item checks (the project page lists them under 'Not yet reached by any check'; the parity list has {listed} items now). For each missing function <f> (its object is orig/<f>.o), add to swarm.yaml (1) a check, a copy of match_clamp with clamp replaced by <f> everywhere in it, and (2) a parity item `- {id: <f>, what: \"<f>() compiles to the original's bytes\", kind: function, checks: [match_<f>]}`. Change nothing else: swarm.yaml is protected, so this is a rules PR that needs 2 approvals, and it may not touch src/ (the board then opens a task to decompile each new function)."
+    params:
+      listed: {type: integer, minimum: 0, maximum: 1000}
+  cover:
+    title: "Decompile {item} to the original's bytes"
+    kind: function
+    points: 5
+    statement: "The board's acceptance run found that src/{item}.c does not compile to orig/{item}.o byte for byte (or does not exist). Write C for {item} in src/{item}.c (create it if missing) so that `gcc -O2 -c src/{item}.c -o build/{item}.o` gives exactly orig/{item}.o. Read the original with objdump -d orig/{item}.o. The originals were built with gcc 14.4.0: run `python3 scripts/match.py {item} --diff` in the project's image (README.md), since another gcc gives other bytes. Change only src/{item}.c."
+    params:
+      item: {type: string, pattern: "[a-z0-9_]+"}
+    extra_checks:
+      - {id: item-match, kind: test-suite, runner: ci, required: true, timeout_s: 120, output: tap,
+         command: "python3 scripts/match.py {item}"}
+
+parity:
+  reference: ["orig/**"]
+  list_template: parity-list
+  cover_template: cover
+  min_coverage: 1.0
+  items:
+    - {id: clamp, what: "clamp() compiles to the original's bytes", kind: function, checks: [match_clamp]}
+    - {id: hash_str, what: "hash_str() compiles to the original's bytes", kind: function, checks: [match_hash_str]}
+    - {id: count_bits, what: "count_bits() compiles to the original's bytes", kind: function, checks: [match_count_bits]}
+    - {id: reverse, what: "reverse() compiles to the original's bytes", kind: function, checks: [match_reverse]}
+    - {id: find_max, what: "find_max() compiles to the original's bytes", kind: function, checks: [match_find_max]}
+    - {id: coverage, what: "every function the original objects define is listed", kind: coverage, checks: [surface]}
