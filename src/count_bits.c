@@ -1,4 +1,8 @@
-/* TODO: decompile count_bits from orig/count_bits.o (objdump -d orig/count_bits.o). */
 int count_bits(unsigned x) {
-    return 0;
+    int n = 0;
+    while (x) {
+        n += x & 1;
+        x >>= 1;
+    }
+    return n;
 }
